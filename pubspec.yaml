@@ -8,6 +8,7 @@ workspace:
   - packages/obd_protocols
   - packages/obd_transport
   - packages/obd_engine
+  - packages/obd_health
   - packages/obd_sim
   - packages/diag_store
 dev_dependencies:

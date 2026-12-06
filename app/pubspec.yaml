@@ -15,6 +15,7 @@ dependencies:
   obd_protocols: any
   obd_transport: any
   obd_engine: any
+  obd_health: any
   obd_sim: any
   diag_store: any
   flutter_riverpod: ^3.5.0

@@ -54,6 +54,10 @@ Future<void> _shot(WidgetTester t, String name) async {
 
 void main() {
   setUpAll(_loadFonts);
+  // The asset bundle caches loads across tests. A load started under one
+  // test's fake clock and abandoned when that test ended never completes,
+  // so each test starts with an empty cache.
+  setUp(rootBundle.clear);
 
   Future<void> pumpApp(WidgetTester t, Size size) async {
     t.view.physicalSize = size;
@@ -255,6 +259,41 @@ void main() {
     expect(find.textContaining('Failure type 13: Circuit open'), findsOneWidget);
     expect(find.text('SIM-ABS-0001'), findsOneWidget);
     await _shot(t, 'desktop_advanced');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('vehicle health: scan, findings with evidence, drive advice', (t) async {
+    await pumpApp(t, const Size(1400, 1000));
+    await t.tap(find.text('Connect Vehicle').first);
+    await t.pump();
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await t.pump();
+    await t.tap(find.text('Lean bank 1 (P0171), CAN 11-bit').last);
+    await t.pump();
+    await t.tap(find.text('Start simulator'));
+    await _settle(t, 6000);
+
+    await t.tap(find.text('Vehicle Health').first);
+    await _settle(t, 200);
+    expect(find.text('Scan the vehicle first'), findsOneWidget);
+    await t.tap(find.text('Run full scan'));
+    await _settle(t, 8000);
+    // The analysis waits for the fault-code library, which loads from assets
+    // in real async time.
+    for (var i = 0; i < 20 && find.text('Overall assessment').evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
+      await _settle(t, 200);
+    }
+    expect(find.textContaining('SIMULATED DATA'), findsOneWidget);
+    expect(find.text('Overall assessment'), findsOneWidget);
+    expect(find.textContaining('Suggested assessment'), findsOneWidget);
+    expect(find.text('Book a check soon'), findsOneWidget);
+    expect(find.text('Engine running lean on bank 1'), findsOneWidget);
+    expect(find.text('Long-term fuel trim bank 1'), findsWidgets);
+    expect(find.textContaining('agrees with the stored code P0171'), findsOneWidget);
+    await _shot(t, 'desktop_health');
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
