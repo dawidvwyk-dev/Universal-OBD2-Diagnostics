@@ -24,6 +24,8 @@ enum ObdUnit {
   litresPerHour('L/h'),
   gallonsPerHour('gal/h'),
   pascal('Pa'),
+  newtonMetres('Nm'),
+  poundFeet('lb·ft'),
   count('');
 
   const ObdUnit(this.symbol);
@@ -63,6 +65,10 @@ double? convert(double value, ObdUnit from, ObdUnit to) {
       return value * 0.2641720524;
     case (ObdUnit.gallonsPerHour, ObdUnit.litresPerHour):
       return value / 0.2641720524;
+    case (ObdUnit.newtonMetres, ObdUnit.poundFeet):
+      return value * 0.7375621493;
+    case (ObdUnit.poundFeet, ObdUnit.newtonMetres):
+      return value / 0.7375621493;
     case (ObdUnit.seconds, ObdUnit.minutes):
       return value / 60;
     case (ObdUnit.minutes, ObdUnit.seconds):

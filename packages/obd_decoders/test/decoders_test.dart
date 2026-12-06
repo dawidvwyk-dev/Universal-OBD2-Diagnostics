@@ -82,7 +82,7 @@ void main() {
       expect(mode01Pids[0x3D]!.name, contains('B2S1'));
     });
     test('unknown PID and short payload return null', () {
-      expect(decodePid(0x12, [0x00]), isNull);
+      expect(decodePid(0x7C, [0x00, 0x00, 0x00]), isNull);
       expect(decodePid(0x0C, [0x1A]), isNull);
     });
     test('fuel type enumeration', () {
@@ -156,6 +156,63 @@ void main() {
       expect(convert(100, ObdUnit.celsius, ObdUnit.fahrenheit), 212);
       expect(convert(100, ObdUnit.kmh, ObdUnit.mph), closeTo(62.137, 1e-3));
       expect(convert(1, ObdUnit.volts, ObdUnit.kpa), isNull);
+    });
+  });
+
+  group('more Mode 01 PIDs', () {
+    double v(int pid, List<int> d, [int i = 0]) => decodePid(pid, d)![i].value!;
+    test('torque, odometer, pressures, temperatures', () {
+      expect(v(0x61, [0x7D]), 0);
+      expect(v(0x62, [0xAF]), 50);
+      expect(v(0x63, [0x01, 0x90]), 400);
+      expect(v(0x8E, [0x64]), -25);
+      expect(v(0xA6, [0x00, 0x01, 0xE2, 0x40]), 12345.6);
+      expect(v(0x53, [0x4E, 0x20]), 100);
+      expect(v(0x54, [0xFF, 0x38]), -200);
+      expect(v(0x55, [0x90, 0x80]), 12.5);
+      expect(v(0x84, [0x64]), 60);
+      expect(decodePid(0x63, [1, 0x90])![0].unit, ObdUnit.newtonMetres);
+    });
+    test('coolant sensors only where supported', () {
+      final both = decodePid(0x67, [0x03, 0x82, 0x84])!;
+      expect(both.map((e) => e.value), [90, 92]);
+      final one = decodePid(0x67, [0x01, 0x82, 0x84])!;
+      expect(one.single.key, 'coolant_temp_s1');
+    });
+    test('status PIDs', () {
+      expect(decodePid(0x12, [0x04])!.single.text, 'From outside atmosphere or off');
+      expect(decodePid(0x1D, [0x33])!.single.text, 'B1S1, B1S2, B3S1, B3S2');
+      expect(decodePid(0x1E, [0x01])!.single.text, 'Active');
+    });
+    test('O2 sensor names follow the 2-bank or 4-bank layout', () {
+      expect(decodePid(0x16, [0x5A, 0x80])!.first.name, 'O2 sensor B1S3 voltage');
+      expect(decodePid(0x16, [0x5A, 0x80], o2FourBank: true)!.first.name, 'O2 sensor B2S1 voltage');
+    });
+    test('torque converts to lb-ft', () {
+      expect(convert(100, ObdUnit.newtonMetres, ObdUnit.poundFeet), closeTo(73.756, 1e-3));
+    });
+  });
+
+  group('Mode 09', () {
+    test('CAN single message', () {
+      final data = mode09Data(0x04, [
+        [0x49, 0x04, 0x02, ...'CAL-ONE'.codeUnits, ...List.filled(9, 0), ...'CAL-TWO'.codeUnits, ...List.filled(9, 0)],
+      ]);
+      expect(decodeCalibrationIds(data), ['CAL-ONE', 'CAL-TWO']);
+    });
+    test('legacy messages are ordered by sequence number', () {
+      final data = mode09Data(0x06, [
+        [0x49, 0x06, 0x02, 0x55, 0x66, 0x77, 0x88],
+        [0x49, 0x06, 0x01, 0x11, 0x22, 0x33, 0x44],
+      ]);
+      expect(decodeCvns(data), ['11223344', '55667788']);
+    });
+    test('ECU name and junk', () {
+      expect(decodeEcuName([...'TCM-TransmissionCtl'.codeUnits, 0]), 'TCM-TransmissionCtl');
+      expect(mode09Data(0x04, [
+        [0x49, 0x02, 0x01, 1, 2, 3],
+        [0x41, 0x04, 0x01, 1],
+      ]), isEmpty);
     });
   });
 }

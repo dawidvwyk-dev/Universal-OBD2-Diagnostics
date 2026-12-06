@@ -17,8 +17,11 @@ class LiveDataScreen extends ConsumerStatefulWidget {
   ConsumerState<LiveDataScreen> createState() => _LiveDataScreenState();
 }
 
+enum LiveView { digital, gauges, graphs }
+
 class _LiveDataScreenState extends ConsumerState<LiveDataScreen> {
-  bool _gauges = false;
+  LiveView _view = LiveView.digital;
+  String _filter = '';
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +38,14 @@ class _LiveDataScreenState extends ConsumerState<LiveDataScreen> {
       title: 'Live Data',
       simulated: conn.simulated,
       actions: [
-        SegmentedButton<bool>(
+        SegmentedButton<LiveView>(
           segments: const [
-            ButtonSegment(value: false, icon: Icon(Icons.pin_outlined), label: Text('Digital')),
-            ButtonSegment(value: true, icon: Icon(Icons.speed), label: Text('Gauges')),
+            ButtonSegment(value: LiveView.digital, icon: Icon(Icons.pin_outlined), label: Text('Digital')),
+            ButtonSegment(value: LiveView.gauges, icon: Icon(Icons.speed), label: Text('Gauges')),
+            ButtonSegment(value: LiveView.graphs, icon: Icon(Icons.show_chart), label: Text('Graphs')),
           ],
-          selected: {_gauges},
-          onSelectionChanged: (v) => setState(() => _gauges = v.first),
+          selected: {_view},
+          onSelectionChanged: (v) => setState(() => _view = v.first),
         ),
         const SizedBox(width: 8),
         live.running
@@ -54,13 +58,35 @@ class _LiveDataScreenState extends ConsumerState<LiveDataScreen> {
           icon: Icons.tune,
           trailing: Text(live.running ? '${live.updatesPerSecond.toStringAsFixed(1)} updates/s · every ${settings.refreshMs} ms' : 'Paused',
               style: const TextStyle(color: AppColors.textSecondary)),
-          child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final p in available)
-              FilterChip(
-                label: Text(mode01Pids[p]!.name),
-                selected: live.selected.contains(p),
-                onSelected: (_) => ctl.toggle(p),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  key: const Key('sensor-filter'),
+                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Find a sensor', isDense: true),
+                  onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
+                ),
               ),
+              Text('${live.selected.where(available.contains).length} selected', style: const TextStyle(color: AppColors.textSecondary)),
+              if (live.selected.isNotEmpty) TextButton(onPressed: ctl.clearSelection, child: const Text('Clear selection')),
+            ]),
+            const SizedBox(height: 8),
+            for (final cat in PidCategory.values)
+              if (available.any((p) => mode01Pids[p]!.category == cat && _matches(p))) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  child: Text(_categoryName(cat), style: const TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final p in available.where((p) => mode01Pids[p]!.category == cat && _matches(p)))
+                    FilterChip(
+                      label: Text(mode01Pids[p]!.name),
+                      selected: live.selected.contains(p),
+                      onSelected: (_) => ctl.toggle(p),
+                    ),
+                ]),
+              ],
           ]),
         ),
         if (live.error != null) Text(live.error!, style: const TextStyle(color: AppColors.critical)),
@@ -74,11 +100,57 @@ class _LiveDataScreenState extends ConsumerState<LiveDataScreen> {
               child: Text('Choose sensors above and press Start.', style: TextStyle(color: AppColors.textSecondary)),
             );
           }
+          if (_view == LiveView.graphs) {
+            return Column(children: [
+              for (final t in traces) Padding(padding: const EdgeInsets.only(bottom: 12), child: _GraphTile(t, settings.units)),
+            ]);
+          }
           return Wrap(spacing: 12, runSpacing: 12, children: [
-            for (final t in traces) SizedBox(width: w, child: _SensorTile(t, settings.units, _gauges)),
+            for (final t in traces) SizedBox(width: w, child: _SensorTile(t, settings.units, _view == LiveView.gauges)),
           ]);
         }),
       ],
+    );
+  }
+
+  bool _matches(int pid) => _filter.isEmpty || mode01Pids[pid]!.name.toLowerCase().contains(_filter);
+}
+
+String _categoryName(PidCategory c) => switch (c) {
+      PidCategory.engine => 'Engine',
+      PidCategory.fuel => 'Fuel',
+      PidCategory.emissions => 'Emissions',
+      PidCategory.oxygen => 'Oxygen sensors',
+      PidCategory.vehicle => 'Vehicle',
+      PidCategory.status => 'Status',
+    };
+
+class _GraphTile extends StatelessWidget {
+  const _GraphTile(this.t, this.units);
+  final SensorTrace t;
+  final UnitSystem units;
+
+  @override
+  Widget build(BuildContext context) {
+    final (value, unit) = formatValue(t.value, units);
+    double conv(double x) => displayValue(x, t.value.unit, units).$1;
+    final now = t.times.isEmpty ? DateTime.now() : t.times.last;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(t.value.name, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.textSecondary))),
+            Text('$value $unit', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 8),
+          TraceChart(
+            values: [for (final x in t.history) conv(x)],
+            seconds: [for (final d in t.times) -now.difference(d).inMilliseconds / 1000],
+            unit: unit,
+          ),
+        ]),
+      ),
     );
   }
 }

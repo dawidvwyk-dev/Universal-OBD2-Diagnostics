@@ -11,6 +11,9 @@ class SensorTrace {
   final int pid;
   PidValue value;
   final List<double> history = [];
+
+  /// Sample times matching [history].
+  final List<DateTime> times = [];
   double? min;
   double? max;
 
@@ -19,7 +22,11 @@ class SensorTrace {
     final x = v.value;
     if (x == null) return;
     history.add(x);
-    if (history.length > 240) history.removeAt(0);
+    times.add(DateTime.now());
+    if (history.length > 240) {
+      history.removeAt(0);
+      times.removeAt(0);
+    }
     min = min == null || x < min! ? x : min;
     max = max == null || x > max! ? x : max;
   }
@@ -53,6 +60,9 @@ class LiveController extends Notifier<LiveState> {
     s.contains(pid) ? s.remove(pid) : s.add(pid);
     state = LiveState(selected: s, traces: state.traces, running: state.running, updatesPerSecond: state.updatesPerSecond);
   }
+
+  void clearSelection() =>
+      state = LiveState(selected: const [], traces: state.traces, running: state.running, updatesPerSecond: state.updatesPerSecond);
 
   void start() {
     _timer?.cancel();

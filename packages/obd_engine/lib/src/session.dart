@@ -39,9 +39,22 @@ class DtcReport {
 }
 
 class VehicleIdentity {
-  VehicleIdentity({this.vin, this.calibrationIds = const {}, this.ecuNames = const {}, required this.ecus, required this.protocol, this.obdStandard, this.fuelType});
+  VehicleIdentity({
+    this.vin,
+    this.calibrationIds = const {},
+    this.cvns = const {},
+    this.ecuNames = const {},
+    required this.ecus,
+    required this.protocol,
+    this.obdStandard,
+    this.fuelType,
+  });
   final String? vin;
   final Map<String, List<String>> calibrationIds;
+
+  /// Calibration verification numbers per module, in hex, in the same order
+  /// as [calibrationIds].
+  final Map<String, List<String>> cvns;
   final Map<String, String> ecuNames;
   final List<String> ecus;
   final ObdProtocol protocol;
@@ -221,7 +234,7 @@ class ObdSession {
         }
       }
       for (final e in parsed.entries) {
-        final v = decodePid(e.key, e.value);
+        final v = decodePid(e.key, e.value, o2FourBank: isSupported(0x1D));
         if (v != null) result[e.key] = v;
       }
     }
@@ -280,35 +293,55 @@ class ObdSession {
       if (pid == 0x02 || pid % 0x20 == 0) continue;
       final r = await request(ObdRequest(0x02, [pid, frame]), allowEmpty: true);
       if (r.isEmpty || r.first.payload.length < 3) continue;
-      final v = decodePid(pid, r.first.payload.sublist(2));
+      final v = decodePid(pid, r.first.payload.sublist(2), o2FourBank: isSupported(0x1D));
       if (v != null) values[pid] = v;
     }
     return (dtc, values);
   }
 
   Future<VehicleIdentity> readIdentity() async {
-    final vinReplies = await request(const ObdRequest(0x09, [0x02]), allowEmpty: true, timeout: const Duration(seconds: 4));
-    final payload = <int>[];
-    for (final r in vinReplies) {
-      payload.addAll(r.payload.sublist(1));
+    Future<Map<String, List<int>>> perEcu(int pid, {Duration timeout = const Duration(seconds: 4)}) async {
+      final byEcu = <String, List<List<int>>>{};
+      for (final r in await request(ObdRequest(0x09, [pid]), allowEmpty: true, timeout: timeout)) {
+        byEcu.putIfAbsent(r.ecu, () => []).add([0x49, ...r.payload]);
+      }
+      return {for (final e in byEcu.entries) e.key: mode09Data(pid, e.value)};
     }
-    vin = extractVin(payload);
+
+    // Several modules may report the VIN; use the first valid one in the
+    // order the modules answered (engine first).
+    final vins = await perEcu(0x02);
+    vin = null;
+    for (final ecu in [...ecus, ...vins.keys.where((k) => !ecus.contains(k))]) {
+      final v = vins[ecu] == null ? null : extractVin(vins[ecu]!);
+      if (v != null) {
+        vin = v;
+        break;
+      }
+    }
+
     final cal = <String, List<String>>{};
-    for (final r in await request(const ObdRequest(0x09, [0x04]), allowEmpty: true, timeout: const Duration(seconds: 4))) {
-      final text = String.fromCharCodes(r.payload.sublist(protocol.isCan ? 2 : 2).where((b) => b >= 0x20 && b < 0x7F));
-      if (text.isNotEmpty) cal.putIfAbsent(r.ecu, () => []).add(text);
+    for (final e in (await perEcu(0x04)).entries) {
+      final ids = decodeCalibrationIds(e.value);
+      if (ids.isNotEmpty) cal[e.key] = ids;
+    }
+    final cvn = <String, List<String>>{};
+    for (final e in (await perEcu(0x06)).entries) {
+      final v = decodeCvns(e.value);
+      if (v.isNotEmpty) cvn[e.key] = v;
     }
     final names = <String, String>{};
     if (protocol.isCan) {
-      for (final r in await request(const ObdRequest(0x09, [0x0A]), allowEmpty: true)) {
-        final text = String.fromCharCodes(r.payload.sublist(2).where((b) => b >= 0x20 && b < 0x7F)).trim();
-        if (text.isNotEmpty) names[r.ecu] = text;
+      for (final e in (await perEcu(0x0A, timeout: const Duration(seconds: 2))).entries) {
+        final n = decodeEcuName(e.value);
+        if (n != null) names[e.key] = n;
       }
     }
     final info = await readPids([0x1C, 0x51]);
     return VehicleIdentity(
       vin: vin,
       calibrationIds: cal,
+      cvns: cvn,
       ecuNames: names,
       ecus: ecus,
       protocol: protocol,

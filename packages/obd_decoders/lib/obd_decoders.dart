@@ -2,6 +2,7 @@
 library;
 
 export 'src/dtc.dart';
+export 'src/mode09.dart';
 export 'src/pids.dart';
 export 'src/readiness.dart';
 export 'src/units.dart';

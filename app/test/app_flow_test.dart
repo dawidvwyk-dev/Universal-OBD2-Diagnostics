@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:obd_diag_app/main.dart';
 import 'package:obd_diag_app/state/settings.dart';
 import 'package:obd_diag_app/state/storage.dart';
+import 'package:obd_diag_app/widgets/gauges.dart';
 
 /// Loads real fonts so optional screenshots are readable.
 Future<void> _loadFonts() async {
@@ -100,6 +101,7 @@ void main() {
     await _settle(t, 8000);
     expect(find.text('P0171'), findsWidgets);
     expect(find.text('Check engine light ON'), findsOneWidget);
+    expect(find.textContaining('Reported by ECM-EngineControl (7E8)'), findsWidgets);
     // The built-in description pack loads from the app's assets.
     await t.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
@@ -138,9 +140,20 @@ void main() {
     await t.tap(find.text('Start'));
     await _settle(t, 3000);
     expect(find.text('Engine speed'), findsWidgets);
+    expect(find.text('Engine'), findsWidgets); // sensor groups
     await _shot(t, 'desktop_live');
+    await t.tap(find.text('Graphs'));
+    await _settle(t, 1500);
+    expect(find.byType(TraceChart), findsWidgets);
+    await _shot(t, 'desktop_live_graphs');
     await t.tap(find.text('Pause'));
     await t.pump();
+
+    await t.tap(find.text('Vehicle Information').first);
+    await _settle(t, 200);
+    expect(find.text('Calibration checksum (CVN)'), findsWidgets);
+    expect(find.text('1234ABCD'), findsOneWidget);
+    await _shot(t, 'desktop_vehicle');
 
     await t.tap(find.text('Adapter Manager').first);
     await _settle(t, 200);

@@ -71,9 +71,9 @@ class CodesScreen extends ConsumerWidget {
         if (r == null && !scan.running)
           const Text('Press Read codes to read stored, pending and permanent codes.', style: TextStyle(color: AppColors.textSecondary)),
         if (r != null) ...[
-          DtcListCard(title: 'Stored codes (Mode 03)', status: DtcStatus.stored, codes: r.stored?.all),
-          DtcListCard(title: 'Pending codes (Mode 07)', status: DtcStatus.pending, codes: r.pending?.all),
-          DtcListCard(title: 'Permanent codes (Mode 0A)', status: DtcStatus.permanent, codes: r.permanent?.all),
+          DtcListCard(title: 'Stored codes (Mode 03)', status: DtcStatus.stored, report: r.stored),
+          DtcListCard(title: 'Pending codes (Mode 07)', status: DtcStatus.pending, report: r.pending),
+          DtcListCard(title: 'Permanent codes (Mode 0A)', status: DtcStatus.permanent, report: r.permanent),
         ],
         const CodeLibrary(),
       ],

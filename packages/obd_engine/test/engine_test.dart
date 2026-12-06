@@ -153,6 +153,7 @@ void main() {
       final id = await s.readIdentity();
       expect(id.vin, Scenarios.testVin);
       expect(id.calibrationIds['7E8'], ['SIMCAL0001']);
+      expect(id.cvns['7E8'], ['1234ABCD']);
       expect(id.ecuNames['7E8'], 'ECM-EngineControl');
       expect(id.obdStandard, 'EOBD (Europe)');
       expect(id.fuelType, 'Gasoline');
@@ -160,7 +161,12 @@ void main() {
 
     test('vehicle identity on legacy (5-frame VIN)', () async {
       final s = await connected(emu(Scenarios.legacyIso9141()));
-      expect((await s.readIdentity()).vin, 'WVWZZZ1JZ3W386752');
+      final id = await s.readIdentity();
+      expect(id.vin, 'WVWZZZ1JZ3W386752');
+      // Calibration ID spread over 4 legacy messages.
+      expect(id.calibrationIds.values.single, ['06A906032HN']);
+      expect(id.cvns.values.single, ['0BADF00D']);
+      expect(id.ecuNames, isEmpty, reason: 'ECU name is CAN only');
     });
 
     test('VIN on 29-bit CAN', () async {
