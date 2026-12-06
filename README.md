@@ -4,7 +4,7 @@ A professional OBD2/EOBD diagnostic application for **Windows 10/11** and **Andr
 
 The architecture and plan are in the [stack and architecture proposal](https://claude.ai/artifact/51gpXxKBJ2ij9yGYgZz8KK).
 
-## Status: Phases 1 and 2 done, Phase 3 (standard OBD2) in review
+## Status: Phases 1 to 3 done, Phase 4 (advanced diagnostics) in review
 
 | Area | State |
 | --- | --- |
@@ -23,7 +23,11 @@ The architecture and plan are in the [stack and architecture proposal](https://c
 | Android Wi-Fi adapters: the app binds to the adapter's Wi-Fi network (which has no internet) so Android does not route over mobile data | Built, needs a real phone and adapter to confirm |
 | Encrypted local database (SQLite3MultipleCiphers, key in Windows DPAPI / Android Keystore): vehicle profiles, scan history, notes, adapter profiles, DTC definition packs | Done, tested |
 | Vehicle History: profiles, saved scans, notes, scan comparison | Done |
-| Advanced diagnostics, health analysis, PDF reports | Phases 4 to 6 |
+| Advanced Diagnostics: freeze frame, Mode 06 on-board test results (pass or fail against the vehicle's own limits), Mode 05 oxygen sensor tests on pre-CAN vehicles | Done, tested on the simulator. Not yet checked on real vehicles |
+| Read-only UDS (ISO 14229): module fault codes with status and failure type (service 19), standard identification such as part and software numbers (service 22), for the emissions modules and for a module at a CAN address the user enters | Done, tested on the simulator. Needs a CAN adapter that accepts header changes (ATSH); some clones do not |
+| Read-only allowlist: only OBD read services, UDS 19 reporting sub-functions and UDS 22 can be sent; Mode 04/08 need a confirmed permit; every other service is refused before it reaches the adapter | Done, tested |
+| Manufacturer profiles (module addresses for ABS, airbag and so on): format and validator, see [docs/manufacturer-profiles.md](docs/manufacturer-profiles.md) | Format done. No profile ships yet, because none has been verified on a real vehicle |
+| Health analysis, PDF reports | Phases 5 and 6 |
 
 Sections that are not built yet say so in the app; nothing is shown as working when it is not.
 
@@ -31,11 +35,12 @@ Sections that are not built yet say so in the app; nothing is shown as working w
 
 ```
 packages/
-  obd_decoders    Pure decoders: DTC, PIDs, VIN, readiness, units
+  obd_decoders    Pure decoders: DTC, PIDs, VIN, readiness, units, Mode 05/06, UDS
   obd_protocols   ELM response parser, ISO-TP, protocol list, request validation
   obd_transport   Transport interface, TCP (Wi-Fi), byte-link adapter, BLE channel
                   selection, USB serial chip list
-  obd_engine      ElmLink, adapter probe, ObdSession, SafetyGate, comm log
+  obd_engine      ElmLink, adapter probe, ObdSession, SafetyGate, comm log,
+                  advanced reads, UDS addressing, manufacturer profiles
   obd_sim         Simulated adapter + vehicles (TEST USE ONLY)
   diag_store      Encrypted database (drift), repository API
 app/              Flutter app (Windows + Android)

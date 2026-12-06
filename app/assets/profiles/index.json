@@ -1,0 +1,4 @@
+{
+  "_comment": "Manufacturer profiles shipped with the app. A profile is listed here only after its module addresses have been verified on a real vehicle or from a manufacturer document; see docs/manufacturer-profiles.md.",
+  "profiles": []
+}

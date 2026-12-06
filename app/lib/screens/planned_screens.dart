@@ -2,19 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../widgets/common.dart';
 
-class AdvancedScreen extends StatelessWidget {
-  const AdvancedScreen({super.key});
-  @override
-  Widget build(BuildContext context) => const SectionPage(title: 'Advanced Diagnostics', children: [
-        PlannedFeatureCard(phase: 'Phase 4', items: [
-          'Mode 06 on-board monitor test results',
-          'Oxygen sensor tests (Mode 05) and fuel trim analysis',
-          'ECU communication tests per module',
-          'Enhanced manufacturer-specific diagnostics (UDS) for ABS, SRS and transmission, where a manufacturer profile exists',
-        ]),
-      ]);
-}
-
 class HealthScreen extends StatelessWidget {
   const HealthScreen({super.key});
   @override

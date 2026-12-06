@@ -215,4 +215,62 @@ void main() {
       ]), isEmpty);
     });
   });
+
+  group('Mode 06', () {
+    test('CAN records: scaling, signed limits and unknown UASIDs', () {
+      final t = decodeMode06Can([
+        0x01, 0x01, 0x0B, 0x01, 0xC2, 0x00, 0x00, 0x03, 0xE8, // 0.450 V in 0..1 V
+        0x21, 0x80, 0x96, 0xFF, 0x9C, 0xFF, 0x38, 0x00, 0xC8, // -10.0 °C in -20..20
+        0x3E, 0x90, 0x7B, 0x00, 0x10, 0x00, 0x00, 0x00, 0x0F, // unknown MID/UASID, fails
+        0x22, // partial record ignored
+      ]);
+      expect(t, hasLength(3));
+      expect(t[0].value, closeTo(0.45, 1e-9));
+      expect(t[0].outcome, TestOutcome.pass);
+      expect(t[1].value, closeTo(-10, 1e-9));
+      expect(t[1].min, closeTo(-20, 1e-9));
+      expect(t[1].outcome, TestOutcome.pass);
+      expect(t[2].value, isNull);
+      expect(t[2].monitorName, contains('not a standard monitor id'));
+      expect(t[2].testName, 'Manufacturer test 0x90');
+      expect(t[2].outcome, TestOutcome.fail);
+    });
+
+    test('supported-MID bitmap records are not tests', () {
+      expect(decodeMode06Can([0x00, 0xC0, 0x00, 0x00, 0x01, 0, 0, 0, 0]), isEmpty);
+    });
+
+    test('monitor names', () {
+      expect(obdMidName(0x06), 'Oxygen sensor monitor, bank 2 sensor 2');
+      expect(obdMidName(0x45), 'Oxygen sensor heater monitor, bank 2 sensor 1');
+      expect(obdMidName(0xA1), 'Misfire monitor, general data');
+      expect(obdMidName(0xAD), 'Misfire, cylinder 12');
+      expect(obdMidName(0xF0), isNull);
+    });
+
+    test('pre-CAN record limit type', () {
+      final max = decodeMode06Legacy([0x01, 0x05, 0x00, 0x10, 0x00, 0x20])!;
+      expect(max.limitIsMinimum, isFalse);
+      expect(max.outcome, TestOutcome.pass);
+      final min = decodeMode06Legacy([0x01, 0x85, 0x00, 0x10, 0x00, 0x20])!;
+      expect(min.component, 5);
+      expect(min.outcome, TestOutcome.fail);
+    });
+  });
+
+  group('UDS', () {
+    test('DTC records with status bits', () {
+      final d = decodeUdsDtcs([0x02, 0xFF, 0x40, 0x35, 0x13, 0x09, 0x00, 0x00, 0x00, 0x00, 0xC1, 0x00, 0x00, 0x24]);
+      expect(d.map((x) => x.display), ['C0035-13', 'U0100-00']);
+      expect(d[0].status.testFailed, isTrue);
+      expect(d[0].status.confirmed, isTrue);
+      expect(d[0].genericFailureType, 'Circuit open');
+      expect(d[1].status.labels, ['Pending', 'Failed since last clear']);
+    });
+
+    test('DID values as text or hex', () {
+      expect(formatDidValue('AB12 '.codeUnits + [0, 0]), 'AB12');
+      expect(formatDidValue([0x01, 0xFF]), '01 FF');
+    });
+  });
 }
