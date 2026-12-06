@@ -1,0 +1,13 @@
+name: obd_health
+description: "Rule-based vehicle health analysis from OBD2 data. Every finding lists the readings it used."
+version: 0.1.0
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.6.0
+dependencies:
+  obd_decoders: any
+  obd_engine: any
+dev_dependencies:
+  obd_sim: any
+  test: ^1.25.0
