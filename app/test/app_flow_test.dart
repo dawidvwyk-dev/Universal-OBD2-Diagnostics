@@ -209,6 +209,57 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('advanced diagnostics: test results and module reads', (t) async {
+    await pumpApp(t, const Size(1400, 1000));
+    await t.tap(find.text('Advanced Diagnostics').first);
+    await _settle(t, 200);
+    expect(find.text('No vehicle connected'), findsOneWidget);
+
+    await t.tap(find.text('Connect Vehicle').first);
+    await t.pump();
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await t.pump();
+    await t.tap(find.text('Extra UDS module (simulated ABS), CAN 11-bit').last);
+    await t.pump();
+    await t.tap(find.text('Start simulator'));
+    await _settle(t, 6000);
+
+    await t.tap(find.text('Advanced Diagnostics').first);
+    await _settle(t, 200);
+    expect(find.textContaining('SIMULATED DATA'), findsOneWidget);
+    expect(find.textContaining('No verified manufacturer profile'), findsOneWidget);
+
+    // Mode 06: the first Read button belongs to the freeze frame, the second
+    // to the test results.
+    await t.tap(find.widgetWithText(OutlinedButton, 'Read').at(1));
+    await _settle(t, 3000);
+    expect(find.text('13 results'), findsOneWidget);
+    expect(find.text('None outside limits'), findsOneWidget);
+    expect(find.text('Oxygen sensor monitor, bank 1 sensor 1'), findsOneWidget);
+
+    // Module at an address typed by the user.
+    final list = find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first;
+    await t.scrollUntilVisible(find.byKey(const Key('uds-request-id')), 400, scrollable: list);
+    await t.enterText(find.byKey(const Key('uds-request-id')), '7DF');
+    await t.enterText(find.byKey(const Key('uds-response-id')), '768');
+    await t.tap(find.text('Read module'));
+    await _settle(t, 200);
+    expect(find.textContaining('7DF is the broadcast address'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('uds-request-id')), '760');
+    await t.tap(find.text('Read module'));
+    await _settle(t, 4000);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await _settle(t, 200);
+    await t.scrollUntilVisible(find.text('C0035-13'), 200, scrollable: list);
+    expect(find.text('C0035-13'), findsOneWidget);
+    expect(find.textContaining('Failure type 13: Circuit open'), findsOneWidget);
+    expect(find.text('SIM-ABS-0001'), findsOneWidget);
+    await _shot(t, 'desktop_advanced');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('phone layout uses a drawer', (t) async {
     await pumpApp(t, const Size(400, 860));
     expect(find.byType(NavigationRail), findsNothing);

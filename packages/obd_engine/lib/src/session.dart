@@ -11,6 +11,7 @@ import 'adapter_probe.dart';
 import 'comm_log.dart';
 import 'elm_link.dart';
 import 'safety.dart';
+import 'uds_target.dart';
 
 class ObdException implements Exception {
   ObdException(this.message, {this.elmError});
@@ -180,10 +181,23 @@ class ObdSession {
   /// [allowEmpty] is true.
   Future<List<EcuReply>> request(ObdRequest req,
       {bool allowEmpty = false, Duration? timeout, WritePermit? permit}) async {
-    final svc = ObdService.values.where((s) => s.id == req.service).firstOrNull;
-    if (svc != null && !svc.readOnly) {
-      gate.redeem(permit, svc == ObdService.clearDtcs ? WriteAction.clearDtcs : WriteAction.controlSystem, vin: vin);
+    if (!isReadOnlyRequest(req)) {
+      final action = switch (req.service) {
+        0x04 => WriteAction.clearDtcs,
+        0x08 => WriteAction.controlSystem,
+        _ => null,
+      };
+      if (action == null) {
+        // Not on the read-only allowlist and not a gated OBD service:
+        // never sent, with or without a permit.
+        throw SafetyException('Request ${req.toHex()} is not on the read-only allowlist, so it was not sent.');
+      }
+      gate.redeem(permit, action, vin: vin);
     }
+    // While a physically addressed block runs, other callers (such as live
+    // data polling) wait so their requests are not sent to one module.
+    final busy = _physical;
+    if (busy != null && Zone.current[_physicalZoneKey] != true) await busy;
     final reply = await _link.send(req.toHex(), timeout: timeout ?? requestTimeout);
     final parsed = parseElmResponse(reply, protocol);
     if (parsed.error != null) {
@@ -348,6 +362,58 @@ class ObdSession {
       obdStandard: info[0x1C]?.first.text,
       fuelType: info[0x51]?.first.text,
     );
+  }
+
+  Future<void>? _physical;
+  static const _physicalZoneKey = #obdPhysicalAddressing;
+
+  /// Runs [body] with requests addressed to one module ([target]) instead of
+  /// the OBD functional address, then restores functional addressing even
+  /// when [body] throws. Requests from outside [body] wait until it ends.
+  ///
+  /// Only CAN is supported: pre-CAN vehicles do not use these addresses.
+  Future<T> withPhysicalAddressing<T>(UdsTarget target, Future<T> Function() body) async {
+    if (!protocol.isCan) {
+      throw ObdException('Module addressing needs a CAN vehicle. This vehicle uses ${protocol.label}.');
+    }
+    if (target.is29Bit != protocol.is29Bit) {
+      throw ObdException('${target.name} uses ${target.is29Bit ? '29-bit' : '11-bit'} CAN ids, '
+          'but this vehicle uses ${protocol.is29Bit ? '29-bit' : '11-bit'}.');
+    }
+    while (_physical != null) {
+      await _physical;
+    }
+    final done = Completer<void>();
+    _physical = done.future;
+    final filter = adapter?.supports(AdapterCapability.canReceiveFilter) ?? false;
+    final fc = adapter?.supports(AdapterCapability.flowControl) ?? false;
+    try {
+      return await runZoned(() async {
+        final List<String> setup;
+        try {
+          setup = target.setupCommands(receiveFilter: filter, flowControl: fc);
+        } on UnsupportedError catch (e) {
+          throw ObdException('${e.message}');
+        }
+        for (final c in setup) {
+          final r = await _link.send(c);
+          if (r.contains('?')) {
+            throw ObdException('The adapter refused $c, so ${target.name} cannot be addressed with this adapter.');
+          }
+        }
+        return await body();
+      }, zoneValues: {_physicalZoneKey: true});
+    } finally {
+      for (final c in UdsTarget.restoreCommands(protocol.is29Bit, receiveFilter: filter, flowControl: fc)) {
+        try {
+          await _link.send(c);
+        } catch (e) {
+          log.add(LogDirection.error, 'could not restore functional addressing ($c): $e');
+        }
+      }
+      _physical = null;
+      done.complete();
+    }
   }
 
   /// Mode 04. Requires a permit from [gate] for [WriteAction.clearDtcs].

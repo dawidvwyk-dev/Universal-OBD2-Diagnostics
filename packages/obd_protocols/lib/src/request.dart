@@ -27,6 +27,33 @@ enum ObdService {
   int get positiveResponse => id + 0x40;
 }
 
+/// UDS (ISO 14229-1) services this app sends. Both only read.
+const udsReadDtcInformation = 0x19;
+const udsReadDataByIdentifier = 0x22;
+
+/// ReadDTCInformation sub-functions that only report: number of DTCs by
+/// status mask (0x01), DTCs by status mask (0x02), snapshot identification
+/// (0x03), snapshot record (0x04), extended data (0x06) and supported DTCs
+/// (0x0A).
+const udsReportingSubfunctions = {0x01, 0x02, 0x03, 0x04, 0x06, 0x0A};
+
+/// True when [req] only reads from the vehicle. Everything else is either
+/// a gated OBD service (Mode 04 or 08) or refused outright.
+///
+/// This is an allowlist: a service that is not listed here is treated as
+/// one that may change the vehicle, whatever it actually does.
+bool isReadOnlyRequest(ObdRequest req) {
+  final obd = ObdService.values.where((s) => s.id == req.service).firstOrNull;
+  if (obd != null) return obd.readOnly;
+  if (req.service == udsReadDataByIdentifier) return req.data.length >= 2 && req.data.length.isEven;
+  if (req.service == udsReadDtcInformation) {
+    // Bit 7 of a sub-function is "suppress positive response". We never set
+    // it, so a sub-function with it set is refused.
+    return req.data.isNotEmpty && udsReportingSubfunctions.contains(req.data[0]);
+  }
+  return false;
+}
+
 /// UDS / OBD negative response codes (ISO 14229-1).
 const negativeResponseCodes = {
   0x10: 'General reject',
@@ -96,6 +123,13 @@ ResponseCheck checkResponse(ObdRequest req, ObdMessage m) {
   final echoesPid = req.service == 0x01 || req.service == 0x02 ||
       req.service == 0x05 || req.service == 0x06 || req.service == 0x09;
   if (echoesPid && req.data.isNotEmpty) {
+    if (d.length < 2 || d[1] != req.data[0]) return UnrelatedResponse(m);
+  }
+  if (req.service == udsReadDataByIdentifier && req.data.length >= 2) {
+    // 62 DID-high DID-low data. Only single-DID requests are sent.
+    if (d.length < 3 || d[1] != req.data[0] || d[2] != req.data[1]) return UnrelatedResponse(m);
+  }
+  if (req.service == udsReadDtcInformation && req.data.isNotEmpty) {
     if (d.length < 2 || d[1] != req.data[0]) return UnrelatedResponse(m);
   }
   return PositiveResponse(m.source, d.sublist(1));

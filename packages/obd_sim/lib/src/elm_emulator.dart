@@ -157,7 +157,7 @@ class ElmEmulator {
     }
     final stemMatch = RegExp(r'^[A-Z@]+').firstMatch(a);
     final stem = stemMatch?.group(0) ?? a;
-    const known = {'ST', 'CRA', 'FC', 'PP', 'CSM', 'AMC', 'AMT', 'IGN', 'MA', 'PC', 'CF', 'CM', 'SW', 'WM', 'IIA', 'SR', 'TA'};
+    const known = {'ST', 'CRA', 'CP', 'FC', 'PP', 'CSM', 'AMC', 'AMT', 'IGN', 'MA', 'PC', 'CF', 'CM', 'SW', 'WM', 'IIA', 'SR', 'TA'};
     for (final k in known) {
       if (stem.startsWith(k)) return ok(k);
     }
@@ -205,7 +205,9 @@ class ElmEmulator {
 
     final sp = SimProtocol.values.firstWhere((s) => s.elmNumber == proto);
     final lines = <String>[];
+    final functional = _txHeader == null || _isFunctional(_txHeader!);
     for (final ecu in vehicle.ecus) {
+      if (functional && !ecu.obdCompliant) continue;
       if (_txHeader != null && !_headerTargets(ecu, sp)) continue;
       final msgs = _answer(ecu, bytes, sp);
       for (final m in msgs) {
@@ -216,16 +218,27 @@ class ElmEmulator {
     return prefix + lines.join(_eol);
   }
 
+  bool _isFunctional(String h) => h == '7DF' || h.endsWith('33F1') || h == '686AF1';
+
   bool _headerTargets(VirtualEcu ecu, SimProtocol sp) {
     final h = _txHeader!;
-    if (h == '7DF' || h.endsWith('33F1') || h == '686AF1' || h == '68 6A F1') return true;
+    if (_isFunctional(h)) return true;
+    final addr = ecu.legacyAddress.toRadixString(16).padLeft(2, '0').toUpperCase();
     if (sp.isCan && !sp.is29Bit && h.length == 3) {
-      return int.parse(h, radix: 16) == ecu.canId - 8;
+      return int.parse(h, radix: 16) == ecu.requestId;
     }
-    if (sp.is29Bit && h.length == 8) {
-      return h.substring(4, 6) == ecu.legacyAddress.toRadixString(16).padLeft(2, '0').toUpperCase();
-    }
+    if (sp.is29Bit && h.length == 8) return h.substring(4, 6) == addr;
+    if (sp.is29Bit && h.length == 6) return h.startsWith('DA') && h.substring(2, 4) == addr;
     return true;
+  }
+
+  static List<int> _bitmap(Iterable<int> ids, int base) {
+    final bm = [0, 0, 0, 0];
+    for (final p in ids) {
+      if (p > base && p <= base + 0x20) bm[(p - base - 1) ~/ 8] |= 0x80 >> ((p - base - 1) % 8);
+    }
+    if (ids.any((p) => p > base + 0x20)) bm[3] |= 0x01;
+    return bm;
   }
 
   /// Returns response messages (service byte first) for one ECU.
@@ -273,6 +286,42 @@ class ElmEmulator {
         return [[0x44]];
       case 0x09:
         return _mode09(ecu, req.length > 1 ? req[1] : -1, sp);
+      case 0x05:
+        if (sp.isCan || req.length < 3) return const [];
+        final raw = ecu.o2Tests[(req[1] << 8) | req[2]];
+        return raw == null ? const [] : [[0x45, req[1], req[2], raw]];
+      case 0x06:
+        if (req.length < 2) return const [];
+        final id = req[1];
+        if (sp.isCan) {
+          if (ecu.monitorTests.isEmpty) return const [];
+          final mids = {for (final r in ecu.monitorTests) r[0]};
+          if (id % 0x20 == 0) {
+            if (id != 0 && !mids.any((m) => m > id)) return const [];
+            return [[0x46, id, ..._bitmap(mids, id)]];
+          }
+          final recs = [for (final r in ecu.monitorTests) if (r[0] == id) ...r];
+          return recs.isEmpty ? const [] : [[0x46, ...recs]];
+        }
+        if (ecu.legacyTests.isEmpty) return const [];
+        if (id == 0) return [[0x46, 0x00, ..._bitmap(ecu.legacyTests.keys, 0)]];
+        return [for (final r in ecu.legacyTests[id] ?? const <List<int>>[]) [0x46, id, ...r]];
+      case 0x19:
+        if (!ecu.uds) return [[0x7F, 0x19, 0x11]];
+        if (req.length < 3 || req[1] != 0x02) return [[0x7F, 0x19, 0x12]];
+        final mask = req[2];
+        return [
+          [
+            0x59, 0x02, 0xFF,
+            for (final (code, ftb, status) in ecu.effectiveUdsDtcs)
+              if (status & mask != 0) ...[...dtcBytes(code), ftb, status],
+          ]
+        ];
+      case 0x22:
+        if (!ecu.uds) return [[0x7F, 0x22, 0x11]];
+        if (req.length != 3) return [[0x7F, 0x22, 0x13]];
+        final data = ecu.dids[(req[1] << 8) | req[2]];
+        return data == null ? [[0x7F, 0x22, 0x31]] : [[0x62, req[1], req[2], ...data]];
       default:
         return [[0x7F, service, 0x11]];
     }
