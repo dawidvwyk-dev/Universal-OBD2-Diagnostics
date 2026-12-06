@@ -4,7 +4,7 @@ A professional OBD2/EOBD diagnostic application for **Windows 10/11** and **Andr
 
 The architecture and plan are in the [stack and architecture proposal](https://claude.ai/artifact/51gpXxKBJ2ij9yGYgZz8KK).
 
-## Status: Phase 1 done, Phase 2 (adapter connectivity) in review
+## Status: Phases 1 and 2 done, Phase 3 (standard OBD2) in review
 
 | Area | State |
 | --- | --- |
@@ -18,6 +18,9 @@ The architecture and plan are in the [stack and architecture proposal](https://c
 | Bluetooth Classic (Android), Bluetooth LE (Android, Windows), USB serial (Android OTG, Windows COM ports), Bluetooth COM ports on Windows | Built, tested against simulated links. Not yet verified with physical adapters, so no adapter model is claimed as supported |
 | Adapter search, automatic BLE channel detection, automatic serial baud rate detection, reconnect to the last adapter on start | Built, tested |
 | Fault-code descriptions | Built-in pack of 238 generic codes with causes, symptoms, checks, repairs and severity, written for this project (not copied from SAE or any third-party list). Searchable code library on Fault Codes. Codes outside the pack, including manufacturer-specific ones, are shown as unknown |
+| Standard OBD2: Mode 01 sensors (now including torque, odometer, secondary O2 trims, evap pressures), Mode 09 VIN, calibration IDs, CVNs and module names, Mode 03/07/0A codes grouped by module | Done, tested on the simulator. Not yet checked on real vehicles |
+| Live data: digital, gauge and graph views, sensor search and grouping | Done |
+| Android Wi-Fi adapters: the app binds to the adapter's Wi-Fi network (which has no internet) so Android does not route over mobile data | Built, needs a real phone and adapter to confirm |
 | Encrypted local database (SQLite3MultipleCiphers, key in Windows DPAPI / Android Keystore): vehicle profiles, scan history, notes, adapter profiles, DTC definition packs | Done, tested |
 | Vehicle History: profiles, saved scans, notes, scan comparison | Done |
 | Advanced diagnostics, health analysis, PDF reports | Phases 4 to 6 |

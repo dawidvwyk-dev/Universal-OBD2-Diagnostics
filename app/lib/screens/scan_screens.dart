@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:obd_decoders/obd_decoders.dart';
+import 'package:obd_engine/obd_engine.dart';
 
 import '../state/connection.dart';
 import '../state/storage.dart';
@@ -101,11 +102,11 @@ class ScanResultView extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
       ],
-      DtcListCard(title: 'Stored codes (Mode 03)', status: DtcStatus.stored, codes: r.stored?.all),
+      DtcListCard(title: 'Stored codes (Mode 03)', status: DtcStatus.stored, report: r.stored),
       const SizedBox(height: 12),
-      DtcListCard(title: 'Pending codes (Mode 07)', status: DtcStatus.pending, codes: r.pending?.all),
+      DtcListCard(title: 'Pending codes (Mode 07)', status: DtcStatus.pending, report: r.pending),
       const SizedBox(height: 12),
-      DtcListCard(title: 'Permanent codes (Mode 0A)', status: DtcStatus.permanent, codes: r.permanent?.all),
+      DtcListCard(title: 'Permanent codes (Mode 0A)', status: DtcStatus.permanent, report: r.permanent),
       if (rd != null) ...[
         const SizedBox(height: 12),
         ReadinessCard(rd),
@@ -142,31 +143,46 @@ class ScanResultView extends ConsumerWidget {
   static String _two(int v) => v.toString().padLeft(2, '0');
 }
 
-class DtcListCard extends StatelessWidget {
-  const DtcListCard({super.key, required this.title, required this.status, required this.codes});
+/// Codes of one status, labelled with the control module that reported
+/// each one. A code reported by two modules is listed twice.
+class DtcListCard extends ConsumerWidget {
+  const DtcListCard({super.key, required this.title, required this.status, required this.report});
   final String title;
   final DtcStatus status;
-  final List<Dtc>? codes;
+  final DtcReport? report;
 
   @override
-  Widget build(BuildContext context) {
-    final list = codes;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = report;
+    final names = ref.watch(connectionProvider).identity?.ecuNames ?? const {};
+    final entries = r == null
+        ? null
+        : [
+            for (final e in r.byEcu.entries)
+              for (final d in ({...e.value}.toList()..sort())) (e.key, d),
+          ];
     return InfoCard(
       title: title,
       icon: Icons.report_problem_outlined,
-      child: list == null
+      child: entries == null
           ? const Text('Could not be read.', style: TextStyle(color: AppColors.warning))
-          : list.isEmpty
+          : entries.isEmpty
               ? const Text('None.', style: TextStyle(color: AppColors.ok))
-              : Column(children: [for (final d in list) DtcTile(d, status)]),
+              : Column(children: [
+                  for (final (ecu, d) in entries)
+                    DtcTile(d, status, module: names[ecu] == null ? 'module $ecu' : '${names[ecu]} ($ecu)'),
+                ]),
     );
   }
 }
 
 class DtcTile extends ConsumerWidget {
-  const DtcTile(this.dtc, this.status, {super.key});
+  const DtcTile(this.dtc, this.status, {super.key, this.module});
   final Dtc dtc;
   final DtcStatus status;
+
+  /// The control module that reported the code, when known.
+  final String? module;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -197,6 +213,7 @@ class DtcTile extends ConsumerWidget {
               style: TextStyle(color: AppColors.textSecondary, fontStyle: FontStyle.italic))
           : Text(def.description),
       subtitle: Text([
+        if (module != null) 'Reported by $module',
         system,
         origin,
         status.name,

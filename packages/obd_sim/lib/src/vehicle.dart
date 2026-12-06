@@ -214,6 +214,8 @@ class Scenarios {
             legacyAddress: 0x10,
             name: 'ECM',
             vin: 'WVWZZZ1JZ3W386752',
+            calibrationId: '06A906032HN',
+            cvn: [0x0B, 0xAD, 0xF0, 0x0D],
             pids: _gasolinePids(),
             storedDtcs: ['P0420', 'P0133', 'P0441', 'P0455'],
           ),

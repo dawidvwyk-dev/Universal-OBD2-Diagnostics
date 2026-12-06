@@ -145,6 +145,13 @@ const obdStandards = {
   0x21: 'Heavy Duty Euro OBD Stage VI',
 };
 
+const _secondaryAir = {
+  0x01: 'Upstream',
+  0x02: 'Downstream of catalytic converter inlet',
+  0x04: 'From outside atmosphere or off',
+  0x08: 'Pump commanded on for diagnostics',
+};
+
 List<PidValue> _fuelSystem(List<int> d) {
   String txt(int v) => _fuelSystemStatus[v] ?? 'Unknown (0x${v.toRadixString(16)})';
   return [
@@ -158,8 +165,17 @@ const _o2Locations = [
   'B1S1', 'B1S2', 'B1S3', 'B1S4', 'B2S1', 'B2S2', 'B2S3', 'B2S4',
 ];
 
-PidDecoder _o2Narrow(int index) => (d) {
-      final loc = _o2Locations[index];
+/// Locations for PIDs 0x14..0x1B when the vehicle uses the 4-bank layout
+/// (it supports PID 0x1D instead of 0x13).
+const _o2Locations4Bank = [
+  'B1S1', 'B1S2', 'B2S1', 'B2S2', 'B3S1', 'B3S2', 'B4S1', 'B4S2',
+];
+
+/// Name of narrow-band O2 sensor PID 0x14 + [index].
+String o2Location(int index, {bool fourBank = false}) => (fourBank ? _o2Locations4Bank : _o2Locations)[index];
+
+PidDecoder _o2Narrow(int index, {bool fourBank = false}) => (d) {
+      final loc = o2Location(index, fourBank: fourBank);
       return [
         PidValue(key: 'o2_${loc.toLowerCase()}_voltage', name: 'O2 sensor $loc voltage', value: d[0] / 200, unit: ObdUnit.volts),
         PidValue(key: 'o2_${loc.toLowerCase()}_trim', name: 'O2 sensor $loc short-term trim', value: d[1] == 0xFF ? null : _trim(d[1]), unit: ObdUnit.percent),
@@ -242,6 +258,15 @@ final List<PidDefinition> _definitions = [
   PidDefinition(pid: 0x1C, name: 'OBD standard', bytes: 1, category: PidCategory.status, isLiveValue: false, decode: (d) => [
         PidValue(key: 'obd_standard', name: 'OBD standard', value: d[0].toDouble(), unit: ObdUnit.none, text: obdStandards[d[0]] ?? 'Reserved (0x${d[0].toRadixString(16)})'),
       ]),
+  PidDefinition(pid: 0x12, name: 'Commanded secondary air status', bytes: 1, category: PidCategory.emissions, isLiveValue: false, decode: (d) => [
+        PidValue(key: 'secondary_air', name: 'Commanded secondary air status', value: d[0].toDouble(), unit: ObdUnit.none, text: _secondaryAir[d[0]] ?? 'Not reported (0x${d[0].toRadixString(16)})'),
+      ]),
+  PidDefinition(pid: 0x1D, name: 'Oxygen sensors present (4 banks)', bytes: 1, category: PidCategory.oxygen, isLiveValue: false, decode: (d) => [
+        PidValue(key: 'o2_present_4bank', name: 'Oxygen sensors present', value: d[0].toDouble(), unit: ObdUnit.none, text: [for (var i = 0; i < 8; i++) if ((d[0] >> i) & 1 == 1) _o2Locations4Bank[i]].join(', ')),
+      ]),
+  PidDefinition(pid: 0x1E, name: 'Auxiliary input status', bytes: 1, category: PidCategory.status, isLiveValue: false, decode: (d) => [
+        PidValue(key: 'pto_active', name: 'Power take-off (PTO)', value: (d[0] & 1).toDouble(), unit: ObdUnit.none, text: (d[0] & 1) == 1 ? 'Active' : 'Not active'),
+      ]),
   PidDefinition(pid: 0x1F, name: 'Run time since engine start', bytes: 2, category: PidCategory.vehicle, min: 0, max: 65535, decode: _single('runtime', 'Run time since engine start', ObdUnit.seconds, (d) => _u16(d).toDouble())),
   _supported(0x20),
   PidDefinition(pid: 0x21, name: 'Distance travelled with MIL on', bytes: 2, category: PidCategory.vehicle, min: 0, max: 65535, decode: _single('distance_mil', 'Distance with MIL on', ObdUnit.km, (d) => _u16(d).toDouble())),
@@ -279,6 +304,12 @@ final List<PidDefinition> _definitions = [
         PidValue(key: 'fuel_type', name: 'Fuel type', value: d[0].toDouble(), unit: ObdUnit.none, text: fuelTypes[d[0]] ?? 'Reserved (0x${d[0].toRadixString(16)})'),
       ]),
   PidDefinition(pid: 0x52, name: 'Ethanol fuel percentage', bytes: 1, category: PidCategory.fuel, min: 0, max: 100, decode: _single('ethanol', 'Ethanol fuel percentage', ObdUnit.percent, (d) => _pct(d[0]))),
+  PidDefinition(pid: 0x53, name: 'Absolute evap system vapour pressure', bytes: 2, category: PidCategory.emissions, min: 0, max: 327.675, decode: _single('evap_vapor_pressure_abs', 'Absolute evap vapour pressure', ObdUnit.kpa, (d) => _u16(d) / 200)),
+  PidDefinition(pid: 0x54, name: 'Evap system vapour pressure (wide range)', bytes: 2, category: PidCategory.emissions, min: -32768, max: 32767, decode: _single('evap_vapor_pressure_wide', 'Evap vapour pressure (wide range)', ObdUnit.pascal, (d) => _u16(d).toSigned(16).toDouble())),
+  PidDefinition(pid: 0x55, name: 'Short-term secondary O2 trim bank 1', bytes: 2, category: PidCategory.oxygen, min: -100, max: 99.2, decode: _single('stft_sec_b1', 'Short-term secondary O2 trim bank 1', ObdUnit.percent, (d) => _trim(d[0]))),
+  PidDefinition(pid: 0x56, name: 'Long-term secondary O2 trim bank 1', bytes: 2, category: PidCategory.oxygen, min: -100, max: 99.2, decode: _single('ltft_sec_b1', 'Long-term secondary O2 trim bank 1', ObdUnit.percent, (d) => _trim(d[0]))),
+  PidDefinition(pid: 0x57, name: 'Short-term secondary O2 trim bank 2', bytes: 2, category: PidCategory.oxygen, min: -100, max: 99.2, decode: _single('stft_sec_b2', 'Short-term secondary O2 trim bank 2', ObdUnit.percent, (d) => _trim(d[0]))),
+  PidDefinition(pid: 0x58, name: 'Long-term secondary O2 trim bank 2', bytes: 2, category: PidCategory.oxygen, min: -100, max: 99.2, decode: _single('ltft_sec_b2', 'Long-term secondary O2 trim bank 2', ObdUnit.percent, (d) => _trim(d[0]))),
   PidDefinition(pid: 0x59, name: 'Fuel rail absolute pressure', bytes: 2, category: PidCategory.fuel, min: 0, max: 655350, decode: _single('fuel_rail_abs', 'Fuel rail absolute pressure', ObdUnit.kpa, (d) => _u16(d) * 10.0)),
   PidDefinition(pid: 0x5A, name: 'Relative accelerator pedal position', bytes: 1, category: PidCategory.engine, min: 0, max: 100, decode: _single('pedal_relative', 'Relative accelerator pedal position', ObdUnit.percent, (d) => _pct(d[0]))),
   PidDefinition(pid: 0x5B, name: 'Hybrid battery pack remaining life', bytes: 1, category: PidCategory.vehicle, min: 0, max: 100, decode: _single('hybrid_battery', 'Hybrid battery remaining life', ObdUnit.percent, (d) => _pct(d[0]))),
@@ -286,16 +317,31 @@ final List<PidDefinition> _definitions = [
   PidDefinition(pid: 0x5D, name: 'Fuel injection timing', bytes: 2, category: PidCategory.fuel, min: -210, max: 301.992, decode: _single('injection_timing', 'Fuel injection timing', ObdUnit.degrees, (d) => _u16(d) / 128 - 210)),
   PidDefinition(pid: 0x5E, name: 'Engine fuel rate', bytes: 2, category: PidCategory.fuel, min: 0, max: 3212.75, decode: _single('fuel_rate', 'Engine fuel rate', ObdUnit.litresPerHour, (d) => _u16(d) / 20)),
   _supported(0x60),
+  PidDefinition(pid: 0x61, name: "Driver's demand engine torque", bytes: 1, category: PidCategory.engine, min: -125, max: 130, decode: _single('torque_demand', "Driver's demand engine torque", ObdUnit.percent, (d) => d[0] - 125.0)),
+  PidDefinition(pid: 0x62, name: 'Actual engine torque', bytes: 1, category: PidCategory.engine, min: -125, max: 130, decode: _single('torque_actual', 'Actual engine torque', ObdUnit.percent, (d) => d[0] - 125.0)),
+  PidDefinition(pid: 0x63, name: 'Engine reference torque', bytes: 2, category: PidCategory.engine, isLiveValue: false, min: 0, max: 65535, decode: _single('torque_reference', 'Engine reference torque', ObdUnit.newtonMetres, (d) => _u16(d).toDouble())),
+  PidDefinition(pid: 0x67, name: 'Engine coolant temperature sensors', bytes: 3, category: PidCategory.engine, min: -40, max: 215, decode: (d) => [
+        if (d[0] & 1 == 1) PidValue(key: 'coolant_temp_s1', name: 'Coolant temperature sensor 1', value: d[1] - 40.0, unit: ObdUnit.celsius),
+        if (d[0] & 2 == 2) PidValue(key: 'coolant_temp_s2', name: 'Coolant temperature sensor 2', value: d[2] - 40.0, unit: ObdUnit.celsius),
+      ]),
   _supported(0x80),
+  PidDefinition(pid: 0x84, name: 'Manifold surface temperature', bytes: 1, category: PidCategory.engine, min: -40, max: 215, decode: _single('manifold_surface_temp', 'Manifold surface temperature', ObdUnit.celsius, (d) => d[0] - 40.0)),
+  PidDefinition(pid: 0x8E, name: 'Engine friction torque', bytes: 1, category: PidCategory.engine, min: -125, max: 130, decode: _single('torque_friction', 'Engine friction torque', ObdUnit.percent, (d) => d[0] - 125.0)),
   _supported(0xA0),
+  PidDefinition(pid: 0xA6, name: 'Odometer', bytes: 4, category: PidCategory.vehicle, min: 0, max: 429496729.5, decode: _single('odometer', 'Odometer', ObdUnit.km, (d) => ((d[0] << 24) | (d[1] << 16) | (d[2] << 8) | d[3]) / 10)),
   _supported(0xC0),
 ];
 
 /// Decodes a Mode 01 (or Mode 02 after removing the frame byte) payload for
 /// [pid]. Returns null for unknown PIDs or short payloads; callers must show
 /// unknown PIDs as raw data rather than guessing.
-List<PidValue>? decodePid(int pid, List<int> data) {
+///
+/// Set [o2FourBank] when the vehicle supports PID 0x1D: PIDs 0x14..0x1B
+/// then use the 4-bank sensor locations.
+List<PidValue>? decodePid(int pid, List<int> data, {bool o2FourBank = false}) {
   final def = mode01Pids[pid];
   if (def == null || data.length < def.bytes) return null;
-  return def.decode(data.sublist(0, def.bytes));
+  final d = data.sublist(0, def.bytes);
+  if (o2FourBank && pid >= 0x14 && pid <= 0x1B) return _o2Narrow(pid - 0x14, fourBank: true)(d);
+  return def.decode(d);
 }

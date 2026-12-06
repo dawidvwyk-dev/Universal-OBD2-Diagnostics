@@ -53,6 +53,7 @@ class VehicleScreen extends ConsumerWidget {
               KeyValueList([
                 ('Module $e', id?.ecuNames[e] ?? 'Name not reported'),
                 ('Calibration ID', (id?.calibrationIds[e] ?? const ['Not reported']).join(', ')),
+                ('Calibration checksum (CVN)', (id?.cvns[e] ?? const ['Not reported']).join(', ')),
                 ('Supported sensors', '${s.supportedPids[e]?.where((p) => p % 0x20 != 0).length ?? 0}'),
               ]),
           ]),

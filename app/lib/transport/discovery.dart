@@ -10,6 +10,7 @@ import 'ble_link.dart';
 import 'bt_classic_android.dart';
 import 'serial_windows.dart';
 import 'usb_android.dart';
+import 'wifi_android.dart';
 
 /// One adapter found by a scan or a port listing.
 class DiscoveredAdapter {
@@ -181,7 +182,7 @@ class PlatformAdapterDiscovery implements AdapterDiscovery {
         TransportKind.bluetoothLe => LinkTransport(e, BleByteLink(e.address)),
         TransportKind.usbSerial => LinkTransport(
             e, _windows ? WindowsSerialLink(e.address, e.baudRate ?? 38400) : AndroidUsbLink(e.address, e.baudRate ?? 38400)),
-        TransportKind.wifi => TcpTransport(e),
+        TransportKind.wifi => _android ? AndroidWifiTransport(e) : TcpTransport(e),
         TransportKind.simulator => throw ArgumentError('Simulator transports are created by the simulator'),
       };
 }
