@@ -9,7 +9,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/health_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/live_data_screen.dart';
-import 'screens/planned_screens.dart';
+import 'screens/reports_screen.dart';
 import 'screens/scan_screens.dart';
 import 'screens/settings_screen.dart';
 import 'screens/vehicle_screen.dart';

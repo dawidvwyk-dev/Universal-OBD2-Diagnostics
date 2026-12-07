@@ -1,0 +1,14 @@
+name: obd_report
+description: "Diagnostic reports from saved scans: PDF, CSV and JSON, and scan comparison."
+version: 0.1.0
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.12.0
+dependencies:
+  diag_store: any
+  obd_decoders: any
+  obd_health: any
+  pdf: ^3.13.1
+dev_dependencies:
+  test: ^1.25.0

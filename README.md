@@ -4,7 +4,7 @@ A professional OBD2/EOBD diagnostic application for **Windows 10/11** and **Andr
 
 The architecture and plan are in the [stack and architecture proposal](https://claude.ai/artifact/51gpXxKBJ2ij9yGYgZz8KK).
 
-## Status: Phases 1 to 4 done, Phase 5 (vehicle health) in review
+## Status: Phases 1 to 5 done, Phase 6 (reports) in review
 
 | Area | State |
 | --- | --- |
@@ -28,7 +28,7 @@ The architecture and plan are in the [stack and architecture proposal](https://c
 | Read-only allowlist: only OBD read services, UDS 19 reporting sub-functions and UDS 22 can be sent; Mode 04/08 need a confirmed permit; every other service is refused before it reaches the adapter | Done, tested |
 | Manufacturer profiles (module addresses for ABS, airbag and so on): format and validator, see [docs/manufacturer-profiles.md](docs/manufacturer-profiles.md) | Format done. No profile ships yet, because none has been verified on a real vehicle |
 | Vehicle Health: fixed, tested rules for fault codes, misfire (codes plus Mode 06 counts), fuel trims, coolant temperature, charging and battery voltage, readiness and Mode 06 failures. Each finding lists the readings it used; missing data is listed as "not checked", never assumed. Severity (critical to informational), whether to drive to a repair facility, and an overall assessment labelled as a suggestion | Done, tested on the simulator. Thresholds are general rules of thumb, not manufacturer specifications |
-| PDF reports | Phase 6 |
+| Diagnostic Reports: every saved scan exports as a PDF report (vehicle, health summary and drive advice, fault codes with their description basis, findings with evidence, readiness, freeze frame, sensors), CSV or JSON; print; compare two scans (codes new, gone and still present, findings, changed readings). Simulated scans are marked SIMULATED on every page and in every file. Windows saves through a file dialog, Android through the share sheet | Done, tested with the simulator. Printing and sharing need a real Windows PC or Android phone to confirm |
 
 Sections that are not built yet say so in the app; nothing is shown as working when it is not.
 
@@ -41,6 +41,7 @@ packages/
   obd_transport   Transport interface, TCP (Wi-Fi), byte-link adapter, BLE channel
                   selection, USB serial chip list
   obd_health      Rule-based health analysis (pure Dart)
+  obd_report      Report model, PDF layout (pdf package), CSV and JSON export, comparison
   obd_engine      ElmLink, adapter probe, ObdSession, SafetyGate, comm log,
                   advanced reads, UDS addressing, manufacturer profiles
   obd_sim         Simulated adapter + vehicles (TEST USE ONLY)
