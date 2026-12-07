@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/about_screen.dart';
 import 'screens/adapter_screen.dart';
 import 'screens/advanced_screen.dart';
 import 'screens/codes_screen.dart';
@@ -34,6 +35,7 @@ GoRouter buildRouter() => GoRouter(
             _r('/history', const HistoryScreen()),
             _r('/adapter', const AdapterScreen()),
             _r('/settings', const SettingsScreen()),
+            _r('/about', const AboutScreen()),
           ],
         ),
       ],

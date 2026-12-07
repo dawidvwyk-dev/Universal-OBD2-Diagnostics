@@ -21,4 +21,5 @@ const sections = [
   Section('/history', 'Vehicle History', Icons.history),
   Section('/adapter', 'Adapter Manager', Icons.settings_input_component),
   Section('/settings', 'Settings', Icons.settings_outlined),
+  Section('/about', 'About', Icons.info_outline),
 ];

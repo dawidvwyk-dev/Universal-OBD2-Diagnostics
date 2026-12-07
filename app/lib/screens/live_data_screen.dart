@@ -39,10 +39,12 @@ class _LiveDataScreenState extends ConsumerState<LiveDataScreen> {
       simulated: conn.simulated,
       actions: [
         SegmentedButton<LiveView>(
-          segments: const [
-            ButtonSegment(value: LiveView.digital, icon: Icon(Icons.pin_outlined), label: Text('Digital')),
-            ButtonSegment(value: LiveView.gauges, icon: Icon(Icons.speed), label: Text('Gauges')),
-            ButtonSegment(value: LiveView.graphs, icon: Icon(Icons.show_chart), label: Text('Graphs')),
+          // Phones show the labels without icons so all three fit.
+          showSelectedIcon: !isCompact(context),
+          segments: [
+            ButtonSegment(value: LiveView.digital, icon: isCompact(context) ? null : const Icon(Icons.pin_outlined), label: const Text('Digital')),
+            ButtonSegment(value: LiveView.gauges, icon: isCompact(context) ? null : const Icon(Icons.speed), label: const Text('Gauges')),
+            ButtonSegment(value: LiveView.graphs, icon: isCompact(context) ? null : const Icon(Icons.show_chart), label: const Text('Graphs')),
           ],
           selected: {_view},
           onSelectionChanged: (v) => setState(() => _view = v.first),

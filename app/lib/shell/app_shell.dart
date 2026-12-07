@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,10 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'sections.dart';
 
-/// Adaptive navigation: a rail on desktop/tablet, a drawer on phones.
+/// Adaptive navigation: a rail on desktop and tablets; on phones a bottom
+/// bar for the everyday sections and a drawer with all of them.
+final _phoneScaffold = GlobalKey<ScaffoldState>();
+
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.location, required this.child});
   final String location;
@@ -19,6 +23,17 @@ class AppShell extends ConsumerWidget {
     return i < 0 ? 0 : i;
   }
 
+  /// Sections on the phone's bottom bar, by index into [sections]: the
+  /// everyday path from connecting to reading codes. Everything else is
+  /// under More.
+  static const _quickSections = [0, 1, 4, 5];
+  static const _shortLabels = {0: 'Home', 1: 'Connect', 4: 'Scan', 5: 'Codes'};
+
+  int get _quickIndex {
+    final i = _quickSections.indexOf(_index);
+    return i < 0 ? _quickSections.length : i;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final width = MediaQuery.sizeOf(context).width;
@@ -26,28 +41,67 @@ class AppShell extends ConsumerWidget {
     final status = _ConnectionBadge(conn);
     void go(int i) => context.go(sections[i].path);
 
-    if (width < 720) {
-      return Scaffold(
-        appBar: AppBar(title: Text(sections[_index].label), actions: [status, const SizedBox(width: 12)]),
-        drawer: Drawer(
-          backgroundColor: AppColors.surface,
-          child: SafeArea(
-            child: ListView(children: [
-              const _Brand(),
-              for (var i = 0; i < sections.length; i++)
-                ListTile(
-                  leading: Icon(sections[i].icon, color: i == _index ? AppColors.accent : AppColors.textSecondary),
-                  title: Text(sections[i].label),
-                  selected: i == _index,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    go(i);
-                  },
-                ),
-            ]),
+    if (width < compactWidth) {
+      final quick = _quickIndex;
+      return PopScope(
+        // Android back: close the menu if it is open, otherwise go to the
+        // dashboard, and only leave the app from the dashboard.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          final scaffold = _phoneScaffold.currentState;
+          if (scaffold?.isDrawerOpen ?? false) {
+            scaffold!.closeDrawer();
+          } else if (_index != 0) {
+            go(0);
+          } else {
+            SystemNavigator.pop();
+          }
+        },
+        child: Scaffold(
+          key: _phoneScaffold,
+          appBar: AppBar(
+            title: Text(sections[_index].label, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600)),
+            actions: [_ConnectionDot(conn, onTap: () => go(1)), const SizedBox(width: 8)],
+          ),
+          drawer: Drawer(
+            backgroundColor: AppColors.surface,
+            child: SafeArea(
+              child: ListView(children: [
+                const _Brand(),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: Align(alignment: Alignment.centerLeft, child: status)),
+                for (var i = 0; i < sections.length; i++)
+                  ListTile(
+                    leading: Icon(sections[i].icon, color: i == _index ? AppColors.accent : AppColors.textSecondary),
+                    title: Text(sections[i].label),
+                    selected: i == _index,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      go(i);
+                    },
+                  ),
+              ]),
+            ),
+          ),
+          body: child,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: quick,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            onDestinationSelected: (i) {
+              if (i == _quickSections.length) {
+                _phoneScaffold.currentState?.openDrawer();
+              } else {
+                go(_quickSections[i]);
+              }
+            },
+            destinations: [
+              for (final i in _quickSections)
+                NavigationDestination(icon: Icon(sections[i].icon), label: _shortLabels[i] ?? sections[i].label, tooltip: sections[i].label),
+              const NavigationDestination(icon: Icon(Icons.menu), label: 'More', tooltip: 'All sections'),
+            ],
           ),
         ),
-        body: child,
       );
     }
     final extended = width >= 1100;
@@ -103,7 +157,29 @@ class _ConnectionBadge extends StatelessWidget {
   final ConnectionInfo c;
   @override
   Widget build(BuildContext context) {
-    final (label, level) = switch (c.state) {
+    final (label, level) = _describe(c);
+    return StatusPill(label, level);
+  }
+}
+
+/// Phones: the connection state as a coloured dot, which opens Connect.
+class _ConnectionDot extends StatelessWidget {
+  const _ConnectionDot(this.c, {required this.onTap});
+  final ConnectionInfo c;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final (label, level) = _describe(c);
+    final color = statusColor(level);
+    return IconButton(
+      tooltip: label,
+      onPressed: onTap,
+      icon: Icon(c.simulated && c.state == SessionState.ready ? Icons.science_outlined : Icons.circle, color: color, size: c.simulated ? 22 : 14),
+    );
+  }
+}
+
+(String, StatusLevel) _describe(ConnectionInfo c) => switch (c.state) {
       SessionState.ready => (c.simulated ? 'Simulator connected' : 'Vehicle connected', c.simulated ? StatusLevel.info : StatusLevel.ok),
       SessionState.connectingAdapter => ('Connecting adapter', StatusLevel.warning),
       SessionState.detectingProtocol => ('Detecting protocol', StatusLevel.warning),
@@ -111,6 +187,3 @@ class _ConnectionBadge extends StatelessWidget {
       SessionState.failed => ('Connection failed', StatusLevel.critical),
       _ => ('Not connected', StatusLevel.idle),
     };
-    return StatusPill(label, level);
-  }
-}
