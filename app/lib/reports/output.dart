@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_selector/file_selector.dart' as fs;
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart' as fs;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
@@ -27,8 +27,8 @@ class PlatformReportOutput implements ReportOutput {
       return r.status == ShareResultStatus.dismissed ? null : 'Shared $fileName.';
     }
     final ext = fileName.split('.').last;
-    final loc = await fs.getSaveLocation(
-      suggestedName: fileName,
+    final loc = await fs.FileSelectorPlatform.instance.getSaveLocation(
+      options: fs.SaveDialogOptions(suggestedName: fileName),
       acceptedTypeGroups: [fs.XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
     );
     if (loc == null) return null;

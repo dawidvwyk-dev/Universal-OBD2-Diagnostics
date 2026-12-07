@@ -18,7 +18,10 @@ dependencies:
   obd_health: any
   obd_report: any
   printing: ^5.15.1
-  file_selector: ^1.1.0
+  # Windows only: the app-facing file_selector package would also pull in
+  # file_selector_android, whose sources crash Android release lint.
+  file_selector_platform_interface: ^2.7.0
+  file_selector_windows: ^0.9.3+6
   share_plus: ^13.3.1
   obd_sim: any
   diag_store: any
