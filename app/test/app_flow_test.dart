@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:diag_store/diag_store.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:obd_diag_app/main.dart';
+import 'package:obd_diag_app/reports/output.dart';
 import 'package:obd_diag_app/state/settings.dart';
 import 'package:obd_diag_app/state/storage.dart';
 import 'package:obd_diag_app/widgets/gauges.dart';
@@ -31,6 +33,19 @@ Future<void> _loadFonts() async {
     'Roboto-Bold.ttf',
   ]);
   await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+class _FakeOutput implements ReportOutput {
+  final exported = <(String, String, Uint8List)>[];
+  final printed = <String>[];
+  @override
+  Future<String?> export(Uint8List bytes, {required String fileName, required String mimeType}) async {
+    exported.add((fileName, mimeType, bytes));
+    return 'Saved $fileName';
+  }
+
+  @override
+  Future<void> print(Uint8List pdf, {required String name}) async => printed.add(name);
 }
 
 class _DevSettings extends SettingsNotifier {
@@ -59,7 +74,7 @@ void main() {
   // so each test starts with an empty cache.
   setUp(rootBundle.clear);
 
-  Future<void> pumpApp(WidgetTester t, Size size) async {
+  Future<void> pumpApp(WidgetTester t, Size size, {ReportOutput? output}) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -72,6 +87,7 @@ void main() {
             ref.onDispose(db.close);
             return db;
           }),
+          if (output != null) reportOutputProvider.overrideWithValue(output),
         ],
         child: const DiagnosticsApp(),
       ),
@@ -294,6 +310,80 @@ void main() {
     expect(find.text('Long-term fuel trim bank 1'), findsWidgets);
     expect(find.textContaining('agrees with the stored code P0171'), findsOneWidget);
     await _shot(t, 'desktop_health');
+
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('reports: export PDF, CSV and JSON, print, compare', (t) async {
+    final out = _FakeOutput();
+    await pumpApp(t, const Size(1400, 1000), output: out);
+    await t.tap(find.text('Connect Vehicle').first);
+    await t.pump();
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await t.pump();
+    await t.tap(find.text('Lean bank 1 (P0171), CAN 11-bit').last);
+    await t.pump();
+    await t.tap(find.text('Start simulator'));
+    await _settle(t, 6000);
+    Future<void> waitFor(Finder f) async {
+      for (var i = 0; i < 40 && f.evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await _settle(t, 100);
+      }
+    }
+
+    for (final scan in ['Full Diagnostic Scan', 'Quick Scan']) {
+      await t.tap(find.text(scan).first);
+      await t.pump();
+      await t.tap(find.text('Start scan').evaluate().isEmpty ? find.text('Scan again') : find.text('Start scan'));
+      await _settle(t, 8000);
+      await waitFor(find.textContaining('Saved to history'));
+    }
+
+    await t.tap(find.text('Diagnostic Reports').first);
+    await _settle(t, 200);
+    await waitFor(find.textContaining('Full scan ·'));
+    expect(find.textContaining('Full scan ·'), findsOneWidget);
+    expect(find.textContaining('Quick scan ·'), findsOneWidget);
+    expect(find.text('SIMULATED'), findsNWidgets(2));
+
+    await t.tap(find.text('PDF').first);
+    await waitFor(find.textContaining('Saved rogue-obd2-report-SIMULATED'));
+    expect(out.exported.single.$1, matches(RegExp(r'^rogue-obd2-report-SIMULATED-.*\.pdf$')));
+    expect(String.fromCharCodes(out.exported.single.$3.sublist(0, 5)), '%PDF-');
+
+    await t.tap(find.byTooltip('More formats').first);
+    await _settle(t, 300);
+    await t.tap(find.text('Export JSON'));
+    await waitFor(find.textContaining('.json'));
+    final json = utf8.decode(out.exported.last.$3);
+    expect(json, contains('"simulated": true'));
+    expect(json, contains('P0171'));
+
+    await t.tap(find.byTooltip('More formats').first);
+    await _settle(t, 300);
+    await t.tap(find.text('Export CSV'));
+    await waitFor(find.textContaining('.csv'));
+    expect(utf8.decode(out.exported.last.$3), contains('fault_code,P0171'));
+
+    await t.tap(find.byTooltip('Print').first);
+    for (var i = 0; i < 20 && out.printed.isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await _settle(t, 100);
+    }
+    expect(out.printed, hasLength(1));
+
+    await t.tap(find.byType(Checkbox).at(0));
+    await t.tap(find.byType(Checkbox).at(1));
+    await _settle(t, 200);
+    await waitFor(find.textContaining('Comparison:'));
+    expect(find.text('Codes still present'), findsOneWidget);
+    expect(find.textContaining('sensor-based findings are not compared'), findsOneWidget);
+    await _shot(t, 'desktop_reports');
+    await t.tap(find.text('Comparison PDF'));
+    await waitFor(find.textContaining('Saved rogue-obd2-comparison'));
+    expect(out.exported.last.$1, startsWith('rogue-obd2-comparison-SIMULATED'));
 
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
