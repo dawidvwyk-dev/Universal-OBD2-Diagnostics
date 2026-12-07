@@ -62,8 +62,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(children: [
-                Checkbox(
+              child: _ScanRow(
+                compact: isCompact(context),
+                checkbox: Checkbox(
                   value: _selected.contains(s.id),
                   onChanged: (v) => setState(() {
                     if (v == true) {
@@ -74,31 +75,28 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     }
                   }),
                 ),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text('${s.kind == 'full' ? 'Full' : 'Quick'} scan · ${_date(s.time)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      if (s.simulated) const StatusPill('SIMULATED', StatusLevel.info),
-                    ]),
-                    Text(s.vin ?? 'VIN not reported', style: const TextStyle(color: AppColors.textSecondary)),
+                details: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text('${s.kind == 'full' ? 'Full' : 'Quick'} scan · ${_date(s.time)}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if (s.simulated) const StatusPill('SIMULATED', StatusLevel.info),
                   ]),
-                ),
-                if (_busy)
-                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                else
-                  Wrap(spacing: 4, children: [
-                    TextButton.icon(onPressed: () => _export(s.id, 'pdf'), icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('PDF')),
-                    IconButton(tooltip: 'Print', onPressed: () => _print(s.id), icon: const Icon(Icons.print_outlined)),
-                    PopupMenuButton<String>(
-                      tooltip: 'More formats',
-                      onSelected: (f) => _export(s.id, f),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'csv', child: Text('Export CSV')),
-                        PopupMenuItem(value: 'json', child: Text('Export JSON')),
-                      ],
-                    ),
-                  ]),
-              ]),
+                  Text(s.vin ?? 'VIN not reported', style: const TextStyle(color: AppColors.textSecondary)),
+                ]),
+                buttons: _busy
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        TextButton.icon(onPressed: () => _export(s.id, 'pdf'), icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('PDF')),
+                        IconButton(tooltip: 'Print', onPressed: () => _print(s.id), icon: const Icon(Icons.print_outlined)),
+                        PopupMenuButton<String>(
+                          tooltip: 'More formats',
+                          onSelected: (f) => _export(s.id, f),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'csv', child: Text('Export CSV')),
+                            PopupMenuItem(value: 'json', child: Text('Export JSON')),
+                          ],
+                        ),
+                      ]),
+              ),
             ),
           ),
       ],
@@ -193,5 +191,29 @@ class _ComparisonCard extends ConsumerWidget {
         ]),
       ]),
     );
+  }
+}
+
+/// One saved scan: on phones the buttons sit under the details instead of
+/// beside them.
+class _ScanRow extends StatelessWidget {
+  const _ScanRow({required this.compact, required this.checkbox, required this.details, required this.buttons});
+  final bool compact;
+  final Widget checkbox;
+  final Widget details;
+  final Widget buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!compact) return Row(children: [checkbox, Expanded(child: details), buttons]);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      checkbox,
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [details, const SizedBox(height: 4), buttons]),
+        ),
+      ),
+    ]);
   }
 }

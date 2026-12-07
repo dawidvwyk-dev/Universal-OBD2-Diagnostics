@@ -2,6 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 
+/// Width below which the app uses its phone layout.
+const compactWidth = 720.0;
+
+bool isCompact(BuildContext context) => MediaQuery.sizeOf(context).width < compactWidth;
+
 /// Page scaffold used by every section: title, optional actions, padded body
 /// that scrolls, and the simulated-data banner when relevant.
 class SectionPage extends StatelessWidget {
@@ -19,13 +24,25 @@ class SectionPage extends StatelessWidget {
         if (simulated) const SimulatedBanner(),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            padding: isCompact(context) ? const EdgeInsets.fromLTRB(16, 12, 16, 32) : const EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
-              Row(children: [
-                Expanded(child: Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600))),
-                ...actions,
-              ]),
-              const SizedBox(height: 16),
+              if (isCompact(context)) ...[
+                // Phones: the app bar already shows the title, and the
+                // actions wrap onto as many lines as they need.
+                if (actions.isNotEmpty) ...[
+                  Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    for (final a in actions)
+                      if (a is! SizedBox) a,
+                  ]),
+                  const SizedBox(height: 16),
+                ],
+              ] else ...[
+                Row(children: [
+                  Expanded(child: Text(title, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600))),
+                  ...actions,
+                ]),
+                const SizedBox(height: 16),
+              ],
               for (final c in children) ...[c, const SizedBox(height: 12)],
             ],
           ),
@@ -67,8 +84,10 @@ class InfoCard extends StatelessWidget {
             Row(children: [
               if (icon != null) ...[Icon(icon, size: 20, color: AppColors.accent), const SizedBox(width: 8)],
               Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
-              ?trailing,
+              if (!isCompact(context)) ?trailing,
             ]),
+            // Phones put the card's extra control under its title.
+            if (trailing != null && isCompact(context)) ...[const SizedBox(height: 8), trailing!],
             const SizedBox(height: 12),
             child,
           ]),
@@ -87,7 +106,7 @@ class KeyValueList extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 180, child: Text(k, style: const TextStyle(color: AppColors.textSecondary))),
+                SizedBox(width: isCompact(context) ? 112 : 180, child: Text(k, style: const TextStyle(color: AppColors.textSecondary))),
                 Expanded(child: SelectableText(v)),
               ]),
             ),
@@ -113,19 +132,29 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = statusColor(level);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(24, 4, 10, 4),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: c.withValues(alpha: 0.6)),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
-        const SizedBox(width: 6),
-        Text(label, style: TextStyle(color: c, fontWeight: FontWeight.w600, fontSize: 12)),
-      ]),
+      // A plain text that may wrap on narrow screens; the dot is painted
+      // in the left padding so it never takes part in the layout.
+      child: CustomPaint(
+        painter: _DotPainter(c),
+        child: Text(label, style: TextStyle(color: c, fontWeight: FontWeight.w600, fontSize: 12)),
+      ),
     );
   }
+}
+
+class _DotPainter extends CustomPainter {
+  const _DotPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawCircle(Offset(-10, size.height / 2), 4, Paint()..color = color);
+  @override
+  bool shouldRepaint(_DotPainter old) => old.color != color;
 }
 
 /// Shown instead of vehicle data when no vehicle is connected.

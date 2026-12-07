@@ -52,6 +52,21 @@ ThemeData buildTheme() {
       unselectedLabelTextStyle: TextStyle(color: AppColors.textSecondary),
       unselectedIconTheme: IconThemeData(color: AppColors.textSecondary),
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: AppColors.surface,
+      indicatorColor: const Color(0x331E9BFF),
+      height: 68,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(color: s.contains(WidgetState.selected) ? AppColors.accent : AppColors.textSecondary),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          color: s.contains(WidgetState.selected) ? AppColors.accent : AppColors.textSecondary,
+          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+    ),
     inputDecorationTheme: const InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surfaceHigh,

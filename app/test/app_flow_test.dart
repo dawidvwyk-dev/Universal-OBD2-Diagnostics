@@ -10,6 +10,7 @@ import 'package:obd_diag_app/main.dart';
 import 'package:obd_diag_app/reports/output.dart';
 import 'package:obd_diag_app/state/settings.dart';
 import 'package:obd_diag_app/state/storage.dart';
+import 'package:obd_diag_app/version.dart';
 import 'package:obd_diag_app/widgets/gauges.dart';
 
 /// Loads real fonts so optional screenshots are readable.
@@ -389,7 +390,7 @@ void main() {
     await t.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('phone layout uses a drawer', (t) async {
+  testWidgets('phone layout: bottom bar, drawer and back button', (t) async {
     await pumpApp(t, const Size(400, 860));
     expect(find.byType(NavigationRail), findsNothing);
     expect(find.byTooltip('Open navigation menu'), findsOneWidget);
@@ -398,5 +399,37 @@ void main() {
     await _settle(t, 500);
     expect(find.text('Adapter Manager'), findsOneWidget);
     await _shot(t, 'phone_drawer');
+    await t.tap(find.text('Vehicle Health'));
+    await _settle(t, 500);
+    expect(find.widgetWithText(AppBar, 'Vehicle Health'), findsOneWidget);
+
+    // Bottom bar: the everyday sections, with More opening the drawer.
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Codes')));
+    await _settle(t, 300);
+    expect(find.widgetWithText(AppBar, 'Fault Codes'), findsOneWidget);
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('More')));
+    await _settle(t, 500);
+    expect(find.text('Adapter Manager'), findsOneWidget);
+    await t.binding.handlePopRoute(); // Android back closes the drawer first
+    await _settle(t, 500);
+    expect(find.text('Adapter Manager'), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Fault Codes'), findsOneWidget);
+
+    // Android back goes to the dashboard before it leaves the app.
+    await t.binding.handlePopRoute();
+    await _settle(t, 300);
+    expect(find.widgetWithText(AppBar, 'Dashboard'), findsOneWidget);
+
+    // About: version, safety and the honest test status.
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('More')));
+    await _settle(t, 500);
+    await t.ensureVisible(find.text('About', skipOffstage: false));
+    await _settle(t, 300);
+    await t.tap(find.text('About'));
+    await _settle(t, 500);
+    expect(find.textContaining('Version $appVersion'), findsOneWidget);
+    expect(find.textContaining('tested against the built-in simulator only'), findsOneWidget);
+    await _shot(t, 'phone_about');
   });
 }

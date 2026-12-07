@@ -2,7 +2,7 @@ name: obd_diag_app
 description: "Rogue OBD2 Diagnostic Tool for Windows and Android."
 publish_to: 'none'
 resolution: workspace
-version: 0.1.0+1
+version: 0.7.0+7
 
 environment:
   sdk: ^3.14.0
@@ -46,3 +46,4 @@ flutter:
   assets:
     - assets/dtc/rogue_generic.json
     - assets/profiles/
+    - assets/icon/app_icon.png
